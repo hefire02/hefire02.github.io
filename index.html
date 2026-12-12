@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="时钟">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0a0a0b">
+<title>桌面时钟</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+
+html,body{height:100%;overflow:hidden;background:#000}
+body{
+  background:var(--bg);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;user-select:none;
+  touch-action:manipulation;
+  transition:background-color 1.2s ease,color 1.2s ease;
+}
+
+body.day{--bg:#f4f2ec;--fg:#191919;--muted:rgba(25,25,25,.40);--line:rgba(25,25,25,.10)}
+body.night{--bg:#0a0a0b;--fg:#e9e6df;--muted:rgba(233,230,223,.36);--line:rgba(233,230,223,.10)}
+
+#stage{
+  position:fixed;top:0;right:0;bottom:0;left:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:env(safe-area-inset-top) 3vmin env(safe-area-inset-bottom);
+  opacity:0;transition:opacity 1.4s ease;
+}
+body.ready #stage{opacity:1}
+
+#date{
+  font-size:4vmin;line-height:1;letter-spacing:.3em;text-indent:.3em;
+  color:var(--muted);font-weight:400;margin-bottom:3.1vmin;white-space:nowrap;
+}
+
+#almanac{
+  font-size:2.65vmin;line-height:1.3;letter-spacing:0;
+  color:var(--muted);font-weight:400;margin-bottom:2.9vmin;white-space:nowrap;
+}
+
+#lunar{
+  font-size:3.05vmin;line-height:1.3;letter-spacing:.12em;
+  color:var(--muted);font-weight:400;margin-bottom:1.7vmin;white-space:nowrap;
+}
+
+#weather{
+  font-size:3.05vmin;line-height:1.3;letter-spacing:.12em;
+  color:var(--muted);font-weight:400;margin-bottom:3.8vmin;
+  white-space:nowrap;min-height:1.3em;
+}
+
+#clock{
+  display:flex;align-items:baseline;justify-content:center;
+  font-size:41.5vmin;line-height:.94;font-weight:600;
+  letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+  transition:font-size .5s ease;
+}
+body.sec #clock{font-size:28.5vmin}
+
+@media (orientation:portrait){
+  #date{font-size:3.1vmin;letter-spacing:.22em}
+  #almanac{font-size:2vmin}
+  #lunar,#weather{font-size:2.35vmin}
+  #clock{font-size:34vmin}
+  body.sec #clock{font-size:23vmin}
+  #ui button{font-size:2.3vmin;padding:1.5vmin 2.2vmin}
+}
+
+.colon{position:relative;top:-.05em;padding:0 .05em;animation:breathe 2s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.34}}
+
+.secwrap{display:none;font-size:.6em;font-weight:600;color:var(--muted);letter-spacing:0}
+body.sec .secwrap{display:inline}
+#ts{font-variant-numeric:tabular-nums}
+
+#progress{position:fixed;left:0;right:0;bottom:0;height:2px;background:var(--line);z-index:5}
+#progress i{display:block;height:100%;width:0;background:var(--fg);opacity:.45;transition:width 1s linear}
+
+#dim{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0;pointer-events:none;z-index:20;transition:opacity .9s ease}
+
+#ui{
+  position:fixed;left:50%;bottom:calc(8vmin + env(safe-area-inset-bottom));
+  transform:translateX(-50%);display:flex;z-index:30;
+  opacity:0;pointer-events:none;transition:opacity .5s ease;
+  white-space:nowrap;
+}
+#ui.on{opacity:1;pointer-events:auto}
+#ui button{
+  -webkit-appearance:none;appearance:none;font-family:inherit;
+  border:1px solid var(--line);background:transparent;color:var(--muted);
+  font-size:3.2vmin;letter-spacing:.08em;padding:2.1vmin 3.2vmin;
+  border-radius:999px;margin:0 .8vmin;
+}
+#ui button:active{color:var(--fg);border-color:var(--muted)}
+
+#cityBox{
+  position:fixed;top:0;right:0;bottom:0;left:0;z-index:40;
+  display:none;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.55);
+}
+#cityBox.on{display:flex}
+#cityBox .card{
+  width:80vmin;max-width:560px;padding:6vmin;border-radius:16px;
+  background:var(--bg);border:1px solid var(--line);color:var(--fg);
+}
+#cityBox .hint{font-size:3.1vmin;color:var(--muted);margin-bottom:2.5vmin;letter-spacing:.06em}
+#cityBox input{
+  width:100%;font-family:inherit;font-size:16px;color:var(--fg);
+  background:transparent;border:0;border-bottom:1px solid var(--line);
+  padding:1.4vmin 0;outline:none;
+}
+#cityBox .row{display:flex;justify-content:flex-end;margin-top:4vmin}
+#cityBox .row button{
+  -webkit-appearance:none;appearance:none;font-family:inherit;
+  font-size:3.1vmin;padding:1.7vmin 3.8vmin;margin-left:2.5vmin;
+  border-radius:999px;border:1px solid var(--line);
+  background:transparent;color:var(--muted);
+}
+</style>
+</head>
+<body class="night">
+
+<div id="stage">
+  <div id="date">--</div>
+  <div id="lunar"></div>
+  <div id="almanac"></div>
+  <div id="weather"></div>
+  <div id="clock">
+    <span id="th">00</span><span class="colon">:</span><span id="tm">00</span><span class="secwrap"><span class="colon">:</span><span id="ts">00</span></span>
+  </div>
+</div>
+
+<div id="progress"><i id="bar"></i></div>
+<div id="dim"></div>
+
+<div id="ui">
+  <button id="bTheme" type="button">主题 · 自动</button>
+  <button id="bSec" type="button">秒 · 关</button>
+  <button id="bDim" type="button">亮度 · 全亮</button>
+  <button id="bCity" type="button">城市 · 北京</button>
+</div>
+
+<div id="cityBox">
+  <div class="card">
+    <div class="hint" id="cityHint">输入城市名，比如：杭州</div>
+    <input id="cityInput" type="text" placeholder="杭州" autocomplete="off" autocorrect="off" autocapitalize="off">
+    <div class="row">
+      <button id="cityCancel" type="button">取消</button>
+      <button id="cityOk" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var USE_24H = true;
+
+  var body     = document.body;
+  var elDate   = document.getElementById('date');
+  var elL      = document.getElementById('lunar');
+  var elA      = document.getElementById('almanac');
+  var elW      = document.getElementById('weather');
+  var elH      = document.getElementById('th');
+  var elM      = document.getElementById('tm');
+  var elS      = document.getElementById('ts');
+  var elBar    = document.getElementById('bar');
+  var elDim    = document.getElementById('dim');
+  var elUI     = document.getElementById('ui');
+  var btnTheme = document.getElementById('bTheme');
+  var btnSec   = document.getElementById('bSec');
+  var btnDim   = document.getElementById('bDim');
+  var btnCity  = document.getElementById('bCity');
+  var cityBox  = document.getElementById('cityBox');
+  var cityHint = document.getElementById('cityHint');
+  var cityInput= document.getElementById('cityInput');
+  var cityOk   = document.getElementById('cityOk');
+  var cityCancel=document.getElementById('cityCancel');
+
+  var WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  var WCODE = {
+    0:'晴', 1:'晴间多云', 2:'多云', 3:'阴', 45:'雾', 48:'雾凇',
+    51:'毛毛雨', 53:'毛毛雨', 55:'毛毛雨', 56:'冻毛毛雨', 57:'冻毛毛雨',
+    61:'小雨', 63:'中雨', 65:'大雨', 66:'冻雨', 67:'冻雨',
+    71:'小雪', 73:'中雪', 75:'大雪', 77:'雪粒',
+    80:'阵雨', 81:'阵雨', 82:'强阵雨', 85:'阵雪', 86:'阵雪',
+    95:'雷阵雨', 96:'雷暴冰雹', 99:'雷暴冰雹'
+  };
+  var THEME_ORDER = ['auto', 'day', 'night'];
+  var THEME_NAME  = { auto: '自动', day: '日间', night: '夜间' };
+  var DIM_STEP    = [0, 0.35, 0.62];
+  var DIM_NAME    = ['全亮', '柔光', '微光'];
+
+  var st = {
+    theme: 'auto', sec: false, dim: 0,
+    city: '北京', lat: 39.9042, lon: 116.4074
+  };
+
+  function lsGet(k, d) {
+    try { var v = window.localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; }
+  }
+  function lsSet(k, v) {
+    try { window.localStorage.setItem(k, v); } catch (e) {}
+  }
+
+  st.theme = lsGet('clk.theme', 'auto');
+  if (THEME_ORDER.indexOf(st.theme) < 0) st.theme = 'auto';
+  st.sec = lsGet('clk.sec', '0') === '1';
+  st.dim = parseInt(lsGet('clk.dim', '0'), 10);
+  if (!(st.dim >= 0 && st.dim <= 2)) st.dim = 0;
+  st.city = lsGet('clk.city', '北京');
+  st.lat = parseFloat(lsGet('clk.lat', '39.9042'));
+  st.lon = parseFloat(lsGet('clk.lon', '116.4074'));
+  if (!st.city || !isFinite(st.lat) || !isFinite(st.lon)) {
+    st.city = '北京'; st.lat = 39.9042; st.lon = 116.4074;
+  }
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function getJSON(url, ok, fail) {
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }).then(ok).catch(function () { if (fail) fail(); });
+  }
+
+  var LUNAR_INFO = [0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,0x06566,0x0d4a0,0x0ea50,0x16a95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06aa0,0x1a6c4,0x0aae0,0x092e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252];
+  var TERM_DAYS = {2020:'6k4j5k4j5k5l6m7m7m8n7m7l',2021:'5k3i5k4k5l5l7m7n7n8n7m7l',2022:'5k4j5k5k5l6l7n7n7n8n7m7m',2023:'5k4j6l5k6l6l7n8n8n8o8m7m',2024:'6k4j5k4j5k5l6m7m7m8n7m6l',2025:'5k3i5k4k5l5l7m7n7n8n7m7l',2026:'5k4i5k5k5l5l7n7n7n8n7m7m',2027:'5k4j6l5k6l6l7n8n8n8n7m7m',2028:'6k4j5k4j5k5l6m7m7m8n7m6l',2029:'5k3i5k4k5l5l7m7n7n8n7m7l',2030:'5k4i5k5k5l5l7n7n7n8n7m7m',2031:'5k4j6l5k6l6l7n8n8n8n7m7m',2032:'6k4j5k4j5k5l6m7m7m8n7m6l',2033:'5k3i5k4k5l5l7m7n7n8n7m7l',2034:'5k4i5k5k5l5l7n7n7n8n7m7m',2035:'5k4j6l5k5l6l7n7n8n8n7m7m',2036:'6k4j5k4j5k5l6m7m7m8n7m6l',2037:'5k3i5k4k5l5l7m7n7n8n7m7l',2038:'5k4i5k5k5l5l7n7n7n8n7m7m',2039:'5k4j6l5k5l6l7n7n8n8n7m7m',2040:'6k4j5k4j5k5l6m7m7m8n7m6l'};
+  var LUNAR_MONTH = ['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+  var LUNAR_DAY = ['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+  var GAN = '甲乙丙丁戊己庚辛壬癸';
+  var ZHI = '子丑寅卯辰巳午未申酉戌亥';
+  var ANIMAL = '鼠牛虎兔龙蛇马羊猴鸡狗猪';
+  var TERM_NAME = ['小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至'];
+  var TERM_MONTH = [1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12];
+
+  function leapMonth(y) { return LUNAR_INFO[y - 1900] & 0xf; }
+  function leapDays(y) { if (leapMonth(y)) return (LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29; return 0; }
+  function monthDays(y, m) { return (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29; }
+  function yearDays(y) {
+    var i, sum = 348;
+    for (i = 0x8000; i > 0x8; i >>= 1) sum += (LUNAR_INFO[y - 1900] & i) ? 1 : 0;
+    return sum + leapDays(y);
+  }
+  function toLunar(date) {
+    var i, leap = 0, temp = 0, isLeap = false;
+    var offset = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(1900, 0, 31)) / 86400000);
+    for (i = 1900; i < 2100 && offset > 0; i++) { temp = yearDays(i); offset -= temp; }
+    if (offset < 0) { offset += temp; i--; }
+    var year = i;
+    leap = leapMonth(i);
+    for (i = 1; i < 13 && offset > 0; i++) {
+      if (leap > 0 && i === (leap + 1) && !isLeap) { --i; isLeap = true; temp = leapDays(year); }
+      else { temp = monthDays(year, i); }
+      if (isLeap && i === (leap + 1)) isLeap = false;
+      offset -= temp;
+    }
+    if (offset === 0 && leap > 0 && i === leap + 1) {
+      if (isLeap) { isLeap = false; } else { isLeap = true; --i; }
+    }
+    if (offset < 0) { offset += temp; --i; }
+    return { y: year, m: i, d: offset + 1, leap: isLeap };
+  }
+  function termOf(date) {
+    var s = TERM_DAYS[date.getFullYear()];
+    if (!s) return '';
+    var mon = date.getMonth() + 1, day = date.getDate();
+    for (var n = 0; n < 24; n++) {
+      if (TERM_MONTH[n] === mon && parseInt(s.charAt(n), 36) === day) return TERM_NAME[n];
+    }
+    return '';
+  }
+  function lunarText(d) {
+    var l = toLunar(d);
+    var text = '农历' + (l.leap ? '闰' : '') + LUNAR_MONTH[l.m - 1] + '月' + LUNAR_DAY[l.d - 1];
+    var gzYear = l.y;
+    var g = (gzYear - 4 + 600) % 10;
+    var z = (gzYear - 4 + 600) % 12;
+    text += ' · ' + GAN.charAt(g) + ZHI.charAt(z) + ANIMAL.charAt(z) + '年';
+    var term = termOf(d);
+    if (term) text += ' · ' + term;
+    return text;
+  }
+
+  var YIJI_VOCAB = "上官|上表章|乘船渡水|伐木|修仓库|修置产室|修造|修饰垣墙|入学|冠带|出师|出行|剃头|取鱼|启攒|塞穴|嫁娶|安床|安抚边境|安葬|宴会|布政事|平治道涂|庆赐|开仓|开市|开张|开渠|恤孤茕|扫舍宇|招贤|捕捉|搬移|整容|整手足甲|栽种|求医疗病|沐浴|牧养|畋猎|破土|破屋坏垣|祭祀|穿井|立券|竖柱上梁|筑堤防|纳财|经络|结婚姻|苫盖|补垣|裁制|覃恩|解除|诉讼|诸事不宜|诸事不忌|赴任|进人口|远回|选将|针刺|雪冤".split('|');
+  var YIJI_DATA = {"2026": "KFP1\"&YaaYaaK,R-*H51'K]?V=`K,RK7V,R5KR5,\"&F-@,R5JV=K,RK,F1+%KF-5&<K@H,R5F)VK,RKFQ,R55QP-E\",R5K*&YaaK,RYaaYaaR5*,E\"KF-,R5WV=-*&KF-R5'FE\"5-&K@H,R5F)VK,RKF42*:K5Q-\"*F>aK\"<YaaK,RYaaYaaK5!,&<F-@,R5YaaK,RF-Q,R5KF-,R5,R52-EK,R1-*K,R-*<YaaYaa5QPK-E,R51\"*,5'KH.7V=,-*KR5&4+@aaR1'KF>R51K,R5*&K,R-*&KR5,12F)[R1*YaaYaa5QPK-&K,R-*&5\"NKR17aaK,RKR5&<LK,RH9.KFE*&<KF>,R5)X[,R5K,R1-EK,R-*JKV=,R5QPDK,R,5!-&<,F-51'5NQK,RK7V,R5K,5&<LKF>2*\\YaaYaaK,R-\"*K,R1-IYaaYaa,R5*$HPDGK,R,5!-E\"F->,515NQK,RK7V*&<K5Q2:&KF>*&<YaaYaa.X[,-'K,R1HIYaaYaa,5'1*$QPDK,R,5!-E\"K,R\\Q:5NQK,RK7(1-\"K,5-&HKF>2*\\KR1,52KFE1*&52F,1EKR5<LH\\P@,R15\"!K170Ta,R5Kaa-*&KR5,-*YaaK,RYaaYaaKF>,R5KR1,5\"KFE2*\\2FP,R1K5F&<L\\P@,R2,R5K17KVU-*&V=`,R5F>=,R5YaaK,RYaa,R5KF>2:&KR1,52KFER522FG,R1KR5&<L\\P@-*&5E\"K7J)V=L$HKV=,R5K5!,-&K,5R12`V=K,RKF>,2'KF-5&HK5F*&HFJaKR5K5F,R1K,R*&<,R5K2-K,R-*LYaaYaa5!\\,-EK,R*&H`V=K-*K,RZaaF*\\,5-KR5%aaFJW1-\"K,R*\\QK,R*H.@X[K,R)V=NQLYaaYaaK5!,-&K,R*&HYaaK,RKF>\"<LKF-5\"&K,R&H.KF@1-*YaaYaaKV=,R55!)K9+Kaa,R5,R5$H.VTO,R5YaaYaaK,5Zaa,F-KR1F->5*&K,5&<LKF@12-YaaYaaKV=,R55\"!KH.KV=,R5,R57J$KPD,R5YaaYaaK,RH.a,F-KR1F->K,RK,R-&HKF@12-KFV,R5K=`,R5R5EK4+KV=,R5,R5$HCKDG,&<Q4[,R5,51-E\"K,R2*\\F>aK,RYaa,R55F'1-EKF-,R5KV=,R5R52K1'K,5L+^K\\P1\"*)V=K,RKQ4*&<,5!-E\"K,FR51F>aK,RYaaYaaK,R1&<F@C,R5Kaa,R5R52K,',R5-E&K\\P*&<)V=K,RQ4[,2\",5!-E\"KF>\"<L,R1K5*YaaYaaKR51\"&F-@K,RK5E*H.YaaYaaKaa,R5K,R2-EKR5,-*K,R-*JYaaYaa,F!2\"&,F-R51,5\"K<LK,R1*&KR5&+^5@G,R1FV=K,RK,R-*&K,R-*&KR5,-E)V=R1*Iaa,R5K1F&<LK,R5*&5\"NKR!KF7,R5K5F&+^KR5-*HFV=K,RK56,R1K)V,R5R51K,-K,R-*<KIV,R5KF-,R5KF>5*&K,F51\",5FKR1KF7,R5K,R&H.F@VK2*YaaYaaKaa\"<LKR5,I4K@a,R5,R57J$KF-R12KF>,R5K,F51'5F\"KR1KF7*&<K5Q&HIF@VK*&YaaYaaYaa,-'K5',HIK@a,R5,5\"R1-KF-,R5KF>,R5K,R\\Q:,5FKR1KF7,R5K,5&H.F@VK2*KR5,2'KFJ2*\\K2=,-',R5I4/@aa,R5,F-1$HKF-5*&K,5-&<KF>1\"<F[VK,RYaaYaa`6VK2-KR5,2-KFV,R2K2^,R1KR5&<LK@V-*&,F-1<7KF-,R5,5!-E\"F>aR51,R5K-*YaaYaaYaaK,RKR5,2'KFW*&<KR5,M&K,R&<LK@H,R5F-ER12K,R5*JKaa,R5FV=K,R,F-R12`V=K-*,R5K*&R51,E\"F-\",R2Jaa,R5K,R*&HKR5@H#F-',R5F)>R51YaaYaaFV=1-*K,R*&<YaaK,R,R5K*&R51E\"&K5F&<LKEJ,-*K2',R5K5'-E@F>@,R5K,R5*MKV=,R5FV=1-E,5FR12`V=K,R,R5K*&YaaYaaK,R&H.K@V,-*YaaYaa$Ha,R5,F-2&<F->K,RR5)\\P<FVT,R5YaaYaaK,R*aa5'\"K]?K7V,R5K,R-&HK@V,2-YaaYaa$Ha,R5K,F2&<F->K,R5')1$@KFP,R5Faa,R5K,R-*M5'\"K]?YaaYaa", "2027": "K,R&H.K@V,-*KFV,R5$HV,R5K,F+aaK,F5&<K@H,R5F)VK,RKFQ,R55QP-E\",R5K*&,R5K-*YaaYaa5*\\,E\"KF-,R5WV=-*&KF-R5&,FE5-&K@H,R5F)VK,RKF42*:K5Q-\"*F>aK\"<YaaK,RYaaYaaKR5,M&F-',R5YaaK,RKF-R51F-\"5&<K@V2-*K,R1-*KFQ,R55QPK-E5QPK-E,R512',5'KH.7V=,-*K5'&4+@aaR1'KF>R51K,R5*&K,R-*&KR5,12F)[R1*YaaYaa5QPK-&K,R-*&5\"NKR17aaK,RKR5-&<K,RH9.KFE*&<KF-,R5)X[,R5K,R1-EK,R-*JKV=,R55QPK-&,R512'5\"NKR17V=,-*K5'&<L5@I'E:KF>2*\\YaaYaaK[X\"<LK,R1-IYaaYaaR5E*$HPDGK,R,5!-E\",F-R515NQK,RK7V*&<K5Q2:&KF>*M&YaaYaa.X[,-'KR51HIYaaYaa5\"!1*$QPDK12,5!-E\"K,R\\Q:5NQK,RK7(,R5K,5-&HKF>2*\\YaaYaa[V=,-',R51I4F@V,R55E\"R1*,5EK170Ta,R5Kaa,R5KR5,-*YaaK,RYaaYaaKF>,R5KR1,52KFJ2*\\2FP,1EK5FM&<\\P@,R2,R5K1$KVU-*&V=`,R5F>=,R5YaaK,RYaaYaaKF>2:&KR1,52KFER522FG,R1KR5&<L\\P@-*&R5\"K7J0V=,R5KV=,R5F>V,R1,R5K-*YaaYaaF>aK,RKF-5&HK5F*&HFJaKR5K5F,R1KR5*&<,R5K2-K,R2-*Kaa,R55!\\,-EK,R*&H`V=K-*K,RZaaF'*,5-KR5#%aFJW1-\"K,R*\\QKR5*H.R5'K,1)V=NQLYaaYaaK5!,-&K,R*&HYaaK,RKF>\"<LKF-5\"&KR5Q:PFJW12-,52R1E5\"!*+.@X[K,RK,R-*L,R5$H.VTO,R1YaaYaaK5FM;#,F-KR1F->5*&K,R&<LKF@12-YaaYaaKV=,R5R5EK-HKV=,1-R5E7J$KPD,R5YaaYaaK,RH.a,F-KR1F->K,RK,R&H9KF@12-KFV,R5K=`,R5R5EK4+KV=,R5,R5$H+KDG,&<`V=,R5,R5Zaa,1FKR2F->K,RK5Q2:&5F'1-EKF-,R5KV=,R552\"K1'K,RL+^K\\P1\"*)V=K,RKQ4*&<,51-E\"KF>R51RF'K,5YaaYaaK,R1&HF-@,R5YaaYaaR52KE&,R5&<LK\\P*&<)V=K,RQ4[,R5,5!-E\"KF>\"<L,R1K5*YaaYaaK,R1\"&5F-,R1YaaYaa,52K&<,5\"&<LK\\P1\"*K5',R1Q[VK,RYaaYaa,F!2\"&,F-R51,5'K<LK,R1*&K,R-&+5@G,R1YaaYaaK,R-*&K,R-*&KR5,-E)V=R1*YaaYaaK,1&<LK,R5*&5\"NKR1KF7,R5K,R&+^KR5-*HFV=K,RK56,R1K)V,R5R51K,2K,R-*<KIV,R5,F!2\"&,1FR525\"NKR!K,R1-*K,R&HC@DG,R1F@VK2*YaaYaaK,R-\"*KR5,I4K@a,R5,5\"7J$KF-,R5KF>5-\"K,F51',5FKR1KF7*&<K5Q2:&F@VK*&YaaYaaYaa,-'KR5,HIK@a,R5,5\"R1-KF-,R5KF>,R5K,R\\Q:,5FKR1KF71\"*K5!&H.F@VK2*YaaYaaYaa,-'KR5,-&K@a,R5,5\"R17,F-1$HKF-5*&K,5-&<KF>1\"<F[VK,RYaaYaa`6VK2-KR5,-EKFV,R2K2^,R1K,RCSaK@V-*&,F-1<7KF-,R551!-E\"F>aR51,R5K-*YaaK,RYaaK,RKR5,2'KFW*&<KR5,&<K,R&<LK@H,R5,F-R12F->,R5K,5-&<,F'R51F[XK,RYaaYaa,R5K*&R51E\"&F\"@,R2EJa,R5K,R*&HKR5-@HF>@,R5K,FR51YaaYaaFV=1-*K,R*&<YaaK,R,R5K*&R5*,E\"KR5&<LKEJ,-*K$H,R5K5'-E@F>@,R5K,R5*JKV=,R5FV=K,R,51R2\"`V=K,R,R5K*&KR5&LHF-E,':Jaa,R5K$H,R1K5'@H#,F-2&<F->K,RR5'-\\PFVT,R5YaaYaaKR5*aa5'\"K]?K7V,R5K,5&H.K@V,2-YaaYaa$Ha,R5K,F2&<F->K,RR5'1$@KFP,R5YaaYaaK5F-*H51'K]?YaaYaaK,R&H.K@V,2-KFV,R5$HV,R5K,F&<L", "2028": "F->K,R5')1\\PKFD1-&YaaYaaKR5'*A,R5K*&YaaK,R7aa,R55'*,E\"KF-,R5WV=-*&KF-R58,FE5-HK@H,R5F)VK,RKF42*:K5Q-\"*,R5K1\"YaaK,RYaaYaaKR5,&<F-@,R5YaaK,RK1FR5',F-5&<K@V2-*F)VK,RKFQ,R55QP-E\"F>aK<L,R5K-*YaaYaaYaa,2-F-'K,R@aaR1'KF>R51K,R5*&K,R-*MKR5,1-F)[R1*YaaYaa5QPK-&K,R-*&5'\"KR17aaK,RKR5&<LK,5H9.KF>*&<K2F,R5)X[,R5K,R1-EK,R-*JKV=,R55QPK-&,R52'\"5\"NKR17V=,-*K5'&<L5@IE9+KFER51KF-,R5K,R-*&K,R1-*K,5R2-,R5*$HPDGK,R,5!-E\",F-R515NQK,RK7V-*&K5Q2:&KF>*&<YaaYaaR51,-EK,R1HIYaaYaa,5'R1*QPDK,R5!\\-E\"K,R\\Q:5NQK,RK7(,R5K,5-&HKF>2*\\YaaYaa[V=,-',R51I4YaaYaa,5ER1*QPDK2\\,5!-E\"K,FR515NQK,1K7(1\"*YaaYaaKF>,R5KR1,52KFE2*\\2F',1EK5F-E&\\P@,R2R5EK1$KVT-*&V=`2-EF>=,R5YaaK,RYaaYaaKF>2:&KR1,5\"KFER522FG,R1K5F&<L\\P@-*&R5EK7J0V=,R5KV=,R5F>V,R1,R5K-*V=`,R5F>a,R5K,R5*&KFW*M&KR51-&KR5&<LP@.,R5,R5K2-K,R2-*YaaYaa5!\\,-EK,R*&H`V=K-*K,RZaaF*\\,5-KR5%aaFJW1-\"K,R*\\QK,5*H.@X[K,RK,R1-*YaaYaaK5!,-&K,R*&HYaaK,RK,R\"*&KF-5\"&KR5Q:PFJW12-FV=,R55\"!*M+@X[K,RK,R-*LKV=,R55!\\,-EK,R1\"*YaaK,RK,R2*&F->5*&KR5&<LKF@1-*YaaYaaKV=,R55E\"KH.KV=,R5,R57J$KPD,R5YaaYaaKR5H#.,F-KR2F->K,5K,R&H9KF@12-KFV,R5K=`,R5R5EK4+KV=,R5,R5$H.KDG,&<YaaYaaR5FM;#,1FKR2F->K,RK5Q2:&KF@12-KFa,R5K=`,R5R5!K-+KV=*&<K\\P1\"*K5',R1KQ4*&<,51-E\"KF>R51F>aK,RKaa,R5K,R1&HF-@,R5YaaYaaR52K,1,R5L+^K\\P*&<)V=K,RQ4[,R5,5!-E\"K,R\"*&,R1K5*YaaYaaK,R1\"&F-@,R5V=`,R552\"K&<,R5E&<K\\P1\"*)V=K,RKQ[*&<,5!-&<KF>R51F>aK,RYaaYaaF=`K,1K,RZaa5@G,R1YaaYaaK,R-*&K,R-*&KR5,-E)V=R1*YaaYaaK,1&<LK,R5*&5\"NKR1KF7,R5K,R&+^KR5-*MFV=K,RK56,R1K)V,R5R51K,2K,R-*<KIV,R5,F!2\"&,1FR525\"NKR1K,R1-*K,R-&H@DG,R1YaaYaaK5a,R1K,R-*&KR5,-*)[VR*\\,R57J$KF-,R5KF>,R5K,FR515F\"KR1KF7*&<K5Q2:&F@VK*&YaaYaaYaa,-'KR5,MHK@a,R5,5\"R1-KF-&<LKF>,R5K,R\\Q:5F\"KR1KF7,R5K,5&H.F@VK2*YaaYaaYaa,-'KR5,-&K@a,R5,5\"R17KF-2\\&KF>,R5K,R51',5FK1IKF7,R5K,R&HC`6VK2-KR5,2-KFV,R2K2^,1'K,RSaaK@V-*&,F-1<$KF-51\",51-E\"F>aR51,R5K-*YaaYaaYaaK,2KR5,2'KFW*&<KR5,&<K,5&<LK@H-\"*,F-R12F->,R5K,5-&<F>aR51,R5K1-YaaYaaYaaK,RK,RZaaKFW*&<K52,&<,R5&<L@HaK,RF>@,R5F)>R51Kaa,R5FV=1-*K,R*M&YaaK,R,R5K*&R51E\"&KR5&<LKJW,-*K$H,R5K5)-E@F-',R5K,R5*JKV=,R5FV=K,R,5FR12`6VK,R,R5K*&K,R&LH1FE,':Jaa,R5K12,REK5'-@HK,R*&<F)>R51YaaYaaFV=1-EK,RZaaK,R*aa5\"\\K1]K7V,R5K,R&H.K@V,2-YaaYaa$Ha,R5K,F2&<F->K,RR5'1$@KFP,R5YaaYaaK,5-*H5\"\\K]?YaaYaaK,R&H.K@V,2-KFV,R5$HV,R1K,F&<LF->K,R5)&1-\\KFD1-&Faa,R5K,R'*a5\"\\K]?", "2029": "YaaYaaK5Q2:&K@V,-*YaaYaaWV=-*MKF-R51F\"!5-HK@H,R5F)VK,RKF42*:K5Q-\"*F>aK\"<R5'K,1YaaYaaKR5,&HF-@,R5YaaK,RKF-R5&F-E5&<K@V2-*F)VK,RKFQ,R55QP-E\"F>aK<L,R5K-*YaaYaaYaa,2-F-',R5YaaK,RK,F&<LK,F5&<K@H,R5K,5R1-F)[ZaaYaaYaa5QPK-&K,R-*&5'\"KR17aaK,RKR5&<LK,5H9.KFE*&<K12,R5,R52-EK,R1-EK,R-*JKV=,R55QPK-&,R51\"*5\"NKR17V=,-*KR5&<L51@'E:KFER51KF>,R5K,R-*MK,R1-*F)VR*\\Kaa,R55P8K-EK,R*&L,5'K<L7aaK,RK7V*&<K5Q2:&KF>*&<YaaYaa.X[,-'K,R1HIYaaYaa,5'*$HQPDK,R5!\\-E\"K,R\\Q:5NQK,RK7(,R5K,5-&HKF>2*\\YaaYaa[V=,-',R51EIYaaYaa,5ER1*QPDK2\\5!\\-E\"K,FR515NQK,1K7(,R5K,5&H.KF>2*\\YaaYaa.X[,-',R51I4K5F&<L\\P@,R2R5'K1$KVT-*&V=`,R51F-,R5YaaK,RYaaYaaKF>2:&KR1,52KFJR522FG,R1K5F]aa\\P@-*&R5EK7J0V=,\"*KV=,R5F>V,R1,R5K-*YaaYaaF>a,2:K,R5*&KFE*&<KR51-&KR5-E&\\P@,R5,R5K170aa,R5KV=2-*F>=,R5,R5K1-`V=K-*K,RZaaF'*,5-KR5%aaFJW1-\"K,R*\\QK,R*H.@X[K,R)V=NQLKaa,R5K5!,-&K,R*&HYaaK,RKF>\"<LKF-5\"MKR5Q:PFJW12-FV=,R5,5'*+.R5'K,1K,R-*LKV=,R55!\\,-EK,R1\"*YaaK-*K,R2*&KF-5&HF-E,1:FJaKR5,51RE*KR5*H.R5EKH.KV=,R5,R57J$KPD,1\"YaaYaaK,RH.a,F-KR2F->K,RK,R&H9KF@12-KFV,R5K=`,R5R5EK4+KV=1\"*,R5$H.KDG,&<YaaYaa,R5Zaa,1FKR2F->K,RK5Q2:&KF@12-YaaYaaK=`1-\"5!)K+]KV=*&<,R5<$H3^V,R5KV=,R5R51'D%,1FK2HF>7K,RYaaYaaK,51&HF-@,R5YaaYaaR52KE<R5\"ML+K\\P*&<)V=K,RQ4[,R5,5!-E\"KF>\"<L,R1K5*YaaYaaK,R1\"&F-@,R5YaaYaa,52K&<R5\"&<LK\\P1-\")V=K,RKQ[,R5,5!-&<KF>R51F>aK,RYaaYaaF=`,12K,RZaaYaaYaaR52K'ER5\"-&<P@V1\"*KR5Zaa)V=R1*YaaYaaK,FM&<K,R5*&5\"NKR1KF7,R5KR5&+^KR5-*HFV=K,RKR5,1EK)V,R5R51K,2K,R-*<KIV,R5,F!2\"&,1FR525\"NKR-K,R1-*K,R&H.'@D,R1YaaYaaK5a,R1K,R-*&KR5,-*K,5R2-YaaYaa,1F2&<K,R5-*,5'KH#KF',R5KF7*M&K5Q2:&F@VK*&YaaYaaR51,-EKR5,HIK@a,R5,5\"R1-KF-,R5KF>5\"*K,R\\Q:,5FKR1KF7,R5K,5&H.F@VK2*YaaYaaYaa,-'KR5,-&K@a,R5,5\"R17KF-2\\&KF>,R5K,FR515F\"K1IKF71*&K,R&H.F@VK2*YaaYaaV=`,-'KR5,I4K@V2*QK@V-*&,F-1<$KF-,R5,51-E\"F>aR51,R5K-*YaaYaaYaaK,RKR5,E\"KFJ*&<KR5,HIK,R-<LK@V,R5F-ER12F>0,R5K,5-&<F>aR51F[XK,RYaaK,RYaaK,RK,RZaaKFW*&<KR5,&<,R5&<L@Ha,R5,F-27JF>0,R5,51-E\",F-R51F[XK,RYaaK,R,R5K*&R5*,E\"KR5&<LKEJ,-*K$H,R5K5'-E@F>@,R5K,R5*JKV=,R5FV=K,R,5FR12`V=K,R,R5K-*KR5&LHF-E,':Jaa,R5K$H,R1K5'@H#K,R*&<F)>R51YaaYaaFV=K,RK,RZaa`6VK-*,R5K\"*R5*,-E51F,':KJW,-*K,R*&H$Ha,R5K,F2&<F->K,RR5)1$@KFP,R5YaaYaaK,R-*H51'K]?7V=,R5K,R-&HK@V,2-KFV,R5$HV,R5KF-&<LF->K,R5')R1\\KFD1-&YaaYaaK,R*M;5'\"K]?YaaYaaK5Q2:&K@V,2-KFa,R5K$H,R5", "2030": ",F-2&<F>@5-*5')1\\PF3^R1\"KF42*:K5Q-\"*F>aK\"<YaaK,RK7a,R5K5!,&HF-@,R5JaaK,RKF-R58,F-5H+K@V2-*F)VK,RKFQ,R55QP-E\",R5K1*,R5K-*YaaYaaYaa,2-F-@,R5YaaK,RK,F&<LKF-5&<K@H,R5F)VK,RKFQZaaK5Q-*&F>VK\"<V=`K,RYaaYaaR5*K,EKR5&<LK,5H9.KFE*&<KF-,R5)X[,R5K,RZaaK,R-*JKV=,R55QPK-&,R512'5\"NK,R7V=,-*KR5&<L5@I-'EKFER51K2F,R5K,R-*&K,R1-*F)VR*\\YaaYaa5P8K-EK,R*&L5\"NK<L7aaK,RKR5&+^@.a,R1KFE*&<K,R5-*)aa,R5K,R1HIF@a,R5,5'1*$QPDK,R,5!-E\"K,R\\Q:5NQK,RK7(,R5K,5-&HKF>2*\\YaaYaaR51,-ER5F1I4YaaYaa5\"!R1*QPDK2\\,5!-E\"KRF,515NQK,1K7(,R5K,5&H.KF>2*\\YaaYaa.X[,-',R51I4KF@,R5,5'*$HQPDK,R,5!-\"&F->,515NQK,&,R5K1-YaaYaaKF>2:&KR1,52KFJR522F',R1KR5M;]\\P@-*&,R5K$H0V=,R5KV=-\"*F>V,R1,R5K-*YaaYaaF>a,R5K,RZaaKFE*&<KR51-&KR5&<L\\P@,R5R5\"K170aa,R5KV=2-*F>=,R5YaaK,RYaa,R5KF>,R5K,R5-*KFER522FPK,RK,R*\\QKR5*H.@X[K,R)V=NQMYaaYaaK5!,-&K,R*&HYaaK,RKF>\"<LKF-5\"&KR5Q:PFJW12-FV=,R5,5\"*+.@X[K,RK,R-*LKV=,R55!\\,-EK,R1\"*YaaK,RK,R2*&KF-5&HF-E,1'FJaKR55F6,R1K,R*H.,R5K-*)V=NQLYaaYaaK5!,-\"K,R2*\\KR5MH.,F-KR2F->K,RK,R&H9KF@1-*KFV,R5K=`,R5R5EK-4KV=,R5R5E1$HKDG,-&YaaYaa,R5'%a,F-KR2F->K,5K5Q2:&KF@12-YaaYaaK=`,R5R5!K+]KV=*&<R5E1<$3^V,R5YaaYaa,R5Daa,1FK2HF>7K,RK,RM&HKF@1-*Faa,R5KV=-*&R5\"K<L,5\"EL+K\\P*&<K5',R1Q4[,R5,5!-E\"KF>\"<L,R1K5*V=`,R5K,R1-\"F-@,R5YaaYaa,52KH.,R5L9+K\\P1\"*)V=K,RKQ[,R55!\\-&<K,FR51F>aK,RYaaYaaF=`,12K,RZaaV=`,R5R52K1',R5-&<KP@1\"*KR5,-*4[0,2*,51-\"&KF>R52F>aK,R5\"NKR1KF',R5K,R&+^KR5-*HFV=K,RK56,R1K,R2-ER51K,2K,R-*<KIV,R5,F!2\"&,1FR5\"5\"NKR1K,R1-*KR5&H.@DG,*:FaaK,RK5a,R1K,R-*&KR5,-*)[VR*\\Iaa,R5,1F2&<K,R5-*,5'KH#KF7,R5K5F&4+@aa,R1FV=K,RK,R*&<K)X,R5KR5,HIK@a,R5,5\"R1-KF-,R5KF>,R5K,R\\Q:,5FKR1KF7,R5K,5&H.F@VK2*YaaYaaYaa,-'K5\",-EK@a,R5,5\"R17KF-2\\&KF>,R5K,FR51,5FK1IKF7,R5K,R&HCF@VK2*YaaYaaV=`,-'KR5,I4K@V2*Q,5\"R7JKF-,R5KF>,R5K,F51',5FK1H,R5K-*YaaYaaYaaK,RKR5,2-KFJ*&<KR5,HIK,5<LSK@V,R5,F-R12F->,R5K,5-&<F>aR51F[XK,RYaaYaaYaaK-&K,RZaaKFW*&<KR5,&<,R5&<L@Ha,R5,F-27JF>0,R5,51-E\"F>aR51,R5K1-V=`K,RYaaK,RK,R\"*&KFW,R52H^,1EK$H,R5K5'-E@F>@,R5K,R5*JKV=,R5FV=K,R,5FR12`V=K,R,R5K*&K,R&LHF-\",R1Jaa,R5K$H,R1K5'@H#K,R*&<F)>R51YaaYaaFV=K,RK,R*&H`6VK-*,R5K\"*R51-E\"5F-,':KEJ,-*K,R*&HKR5E@HF>@,R5F)>R51KV=,R5FV=1-*YaaYaaKR5-*H51'K-BYaaYaaKR5&H.K@V,2-KFV,R5$HV,R5K,FM&<F->51\"5')1\\PKFD1-&YaaYaaK,R'*a5'\"K]?YaaYaaK5Q2:&K@V,2-YaaYaaK$H1-\",F-2&<F>@5-*5')1\\PF3^,R5Faa,R5", "2031": "K,R'*a51\"K<LYaaYaaKR5&H.KR5,-&F-@,R5JaaK,RKFQR58,F-5H+K@V2-*F)VK,RKFQ,R55QP-E\"F>aK<L,R5K-*YaaYaaYaa,2-F-@,R5YaaK,RK,F&<LK,F5&<K@H,R5F)VK,RKFQ,R5K5Q-*&,R5K\"*V=`K,RYaaYaa5*\\,E\"K,R2*\\Waa1-\"KF-R5',F-5&<@HaK,RK,R1-EK,R-*JKV=,R55QPK-&,R512'5\"NKR17V=,-*KR5&<L5@I'E:KF>R51KF-,R5K,R-*&K,R1-*F)VR*\\YaaYaa5P8K-EK,R*&L,5'K<L7aaK,RK5'&+^@.a,R1KFE*&<K,R5-*)aa,R5KR5,12F)VR*\\KV=,R55QPK-M,R512'5\"NKR15NQK,RK7(1-\"K,5-&HKF>2*\\YaaYaa[V=,-',R51I4YaaYaa,5\"R1*QPDK2\\,5!-E\"K,R1\"&5NQK,1K7(,R5K5'&H.KF>2*\\YaaYaa.X[,-',R51I4KF@,R5,5'*$HQPDK\"&,5!-\"&,F-R515NQK,&K7(,R5K,R&H.KF>2*\\YaaYaaK,R-*&2FG,R1KR5-BC\\P@-*&,R5K$H0V=,R5KV=,R55F-,R1,R5K-*YaaYaaF>a,R5K,R5*&KFE*&<KR51-HK5F&<L\\P@,R5,R5K170aa,1\"KV=2-*F>=,R5YaaK,RYaaYaaKF>&<LK,R5-*KFWR522FP,1'KR5M&<\\P@,R5,R5K<70aa,R5Yaa,R5F>=K,5K,R*&HYaaK,RKF>\"<LKF-5\"&KR5Q:PFJW1-*FV=,R5,5'E*+@X[K,RK,R-*LKV=,R55!\\,-EK,R1\"*YaaK,RK,R2*&KF-5&HF-E,1:FJaKR55F6,R1KR5*H.,R5K-*)V=NQMYaaYaaK5!,-\"K,R2*\\`V=K-*KF>,'\"F-',5\"1F-,:PFJW1-*K,R*&HK=`,R55E!K4+KV=,R5,R5$H+KDG,&<YaaYaaR5F#aa,1FKR2F->K,RK5Q2:&KF@12-YaaYaaK=`,R5R5!K+]KV=*&<,R5<$H3^V,R5YaaYaaR5F'MD,1FK2HF>7K,RK,R&H.KF@1-*YaaYaaKV=-*&R5\"K-<Kaa,R5R5'$H#3^V,R5KV=,R5K,5-/aKF>\"<L,R1K5*YaaYaaK,R1\"&F-@,R5YaaYaa,52KH.,R5L9+K\\P1\"*)V=K,RKQ[,R5,5!-&<KF>R51,RFK51YaaYaaF=`,12K,RZaaYaaYaa52QK1E,R5-E&KP@1\"*KR5,-*4[0,R5,51-\"&KF>R52F>aK,RKV=,R5R5F1E\"F-',R5YaaYaa,R5K1&R5E&<LK)V,R5R51K,-K,R-*<KIV,R5,F!2\"&,1FR525'\"KR1K,R1-*K,R&H.@DG,*:YaaYaaKR5,1EK,R-*&KR5,-*)[VR*\\YaaYaa,F!2&<K,R5-*,5'KH#KF7,R5K,5&4+@aa,R1FV=K,RK,R*&<K)X,R5R51K,2K,5R12KIV,R5K,1Zaa,F-R515\"NKR1,5FKR1KF7,R5K,5&H.F@VK2*YaaYaaR51,-EKR5,-&K@a,R5,5\"R17KF-2\\&KF>5\"*K,FR51,5FK1IKF7,R5KR5&HCF@VK2*YaaYaaV=`,-'KR5,I4K@V2*Q,5\"-7JKF-,R5KF>,R5K,F51-,5FK1HKF71\"*K,5-&HF@VK2*YaaYaaK,RZaaK52,HIKR5<LSK@V,R5,F-R12F->,R5K,5-M&F>aR51F[XK,RYaaYaaYaaK,RK,RZaaKFJ*&<KR5,&<,R5&<L@aa,R5,F-27JF>0,R5,51-E\"F>aR51F[XK,RV=`K,RYaaK,RK,R-\"*KFW,R5K2H,1'K,5&<L@Ha,R5,F-7J$F->,R55PG-\"&FV=1-E,5FR12`V=K,R,R5K*&K,5&LHF-E,:PJaa,R5K$H,R1K5'@H.K,R*&<K,FR51YaaYaaFV=K,RK,RZaa`6VK-*,R5K\"*R51-E\"51F,':KEJ,-*K,R-*&K5)E@HF>@,R5F)>R51KV=,R5FV=1-*,F-R12YaaK,R,R5K\"*K,R&LHK5F&<LK@V,-*KFV,R5$HV,R5K,F&<LF->K,R5')1\\PKFD1-&YaaYaaK,R'*a5\"\\K]?7aa,R5K5Q2:&K@V,2-YaaYaaK$H,R5,F-2&<F>@5-*5')1\\PF3^,R5YaaYaaKR5*#%51'K-<YaaYaaK,R&H.K@V,-*", "2032": "KFa,R5K$V-*&,F-2M&F->K,R5)&1\\QK,R1-*KFQ,R55QP-E\"F>aK<L,R5K-*7aa,R5Yaa,2-F-@,R5JaaK,RK,F.aaK,F5H+K@H,R5F)VK,RKFQZaaK5Q-*&,R5K\"*V=`K,RYaaYaaR5*,-EK,R2*\\Waa1-\"KFQR5',F-5&<K@H,R5K,R1-*KFQ,2\"5QP-E\"F>aK\"<V=`K,R5\"NK,R7V=,-*KR5&<L5@I'E:KFER51KF-,R5K,R-*&K,R1-*F)VR*\\YaaYaa5P8K-EK,R*&L,5'K<L7aaK,RKR5&+^@.a,R2KFE*&<K,R5-*)aa,R5KR5,12F)VR*\\KV=,R55QPK-&,R512'5\"NKR17aaK,RKR5&H.K,5-H.KF>R51KF-,R5[V=,-',R51I4F@V,R5,5ER*7QPDK2\\,5!-E\"K,R51'5NQK,1K7(,R5K,5&H.KF>2*\\YaaYaaR51,-E,5F1EIKF@,R5,5'*$HQPDK,R,5!-\"M,F>51-5NQK,&K7(,R5K,R-&HKF>2*\\YaaYaaK,RZaa,5F1I4YaaYaa,R5-*$QPDK,R5!\\-&<KV=,R5F>V,'\",R5K-*YaaYaaF>a,R5K,R5*&KFJ*&<KR51-HK5FI/]\\P@,R5R5'K1$0Ta,R5KV=2-*F>=,R5YaaK,RYaaYaaKF>,R5K,R5-*KFER522FP,1'KR5-&<\\P@,R5,R5K<70aa,R5Yaa,R5F>=,R5YaaK,RKV=,R5F>a,R5KR1,52FEW1*&FJW12-,52R1E,5'*+.@X[K,RK,R-*LKV=,R55!\\,-EK,R1\"*YaaK,RK,R2*&KF-5M&F-',1:FJaKR55F6,R1K,R*H.,R5K-*K,R1-*YaaYaaK5!,-\"K,R2*\\`V=K2-KR5,2\"F-',5\"1F-,:PFJW1-*K,R*&HR5\"-E*@[XK,R)V=L$HKV=,R5K5!,-&`V=,R5,R5Zaa,1FKR2F->K,RK5Q2:&KF@1-*YaaYaaK=`,R5R5!K+^KV=*&<,R5<$H3^V,R5YaaYaa,R5Daa,1FK2HF>7K,5KR5&H#KF@1-*YaaYaaKV=-*&5\"!K<LKaa,R5,R5$H#3^V,R5KV=,R5K5FZaa,1FK?aF->K,RK,R&H.KF@1-*FV=,R5YaaYaa,52KHC,R5ML9K\\P1\"*K5',R1KQ[,R5,5!-&<KF>R51F>aK,RYaa,R5F=`,12K,RZaaYaaYaa52QK1'R5\"-&<KP@1-\"KR5,-*4[0,R5,5!-\"&K,1R52F>aK,RKV=,R55F*1E\"F-@,R5Yaa,R5,R5K1&K,R&<LK\\P1*&)V=K,RQ4[,2\",51-E\"K,R2*\\,1FR525\"NKR1K,R1-*KR5&H#@DG,*:YaaYaaK5a,R1K,R-*&KR5,-*)[VR*\\YaaYaa,F!2&<K,R5-*,5'K-HKF7,R5K,5&4+@aa,R1FV=K,RK,R*&<K)X,R5R51K,2)V=NQ$KIV,R5K,1Zaa,F-R515\"NKR1KF7,R5K,RM&<K5'*H.YaaYaaKaa,R5Yaa,-'KR5,-&K@a,R5,5\"R17KF-2\\&KF>,R5K,R1\"&,5FK1IKF7,R5K,R-&HF@VK2*YaaYaaV=`,-'KR5,I4K@V2*Q,5\"R7JKF-\"&<KF>,R5K,F51',5FK1HKF7,R5K,R-&HF@VK2*YaaYaaK,RZaaKR5,I4K@V\"*&,R57J$KF-,R5KF>5*&K,F51',F'R51F[XK,RYaaYaaYaaK,RK,RZaaKFJ*&<KR5,I4R5!-9S@aa,R5F-E2$HF>0,R5,51-E\"F>aR51F[XK,RV=`K,RYaaK-&K,R\"*&KFW,R5K2H,'EKR5&<L@Ha,R5,F-7J$F->,R5K,5-\"&K,R1*&,R5K1-YaaYaaYaaK,RKR5,2'FWV2*\\Jaa,R5K$H,R1K5'@H#K,R*&<F)>R51Kaa,R5FV=K,RK,RZaa`6VK-*,R5K\"*R51-E\"51F,':KEJ,-*K,R*&HKR5E@H1F-,R5F)>R51KV=,R5FV=1-*,F-R12YaaK,R,R5K\"*K,5&LHKR5&<LEJV,R2K51,REKR5E@HK,R*&<K,R5*J5)&1\\PKFD1-&YaaYaaK,5'*a51'K]?YaaYaaK5Q2:&K@V,2-YaaYaaK$H,R5F-E2&<F>@5-*5')1\\PF3^,R5YaaYaaK,R'*a51'K<LYaaYaaK,5&H.K@V,-*YaaYaaK$V-*&,F-2&<F->K,R5')1\\QF3^,R5", "2033": "KFV,R5K,5*I/5'\"K1.YaaYaaYaaYaaYaa,-EF-@,R5JaaK,RK,F.aaK,F5H+K@H,R5F)VK,RKFQZaaK5Q-*&F>VK\"<R51K,-YaaYaa5*\\,E\"K,R2*\\Waa1-\"KF-R5&,F-5&<K@H,R5K,R1-*KFQ,R55QP-E\"F>aK\"<V=`K,RKV=,R5KR5,\"&F-@,R5V=`K,RF-\"1&<KF-,R5K,R-*&K,R1-*K,5R2-YaaYaa5P8K-EK,R*&L,5'K<L7aaK,RK5!M&+@aa,R1KF>*&<K,R5-*,R52-EKR5,12F)VR*\\KV=,R55QPK-&,R51\"*5\"NK,R7aaK,RKR5&H.K5\"-HBKFER51KF-,R5)V=,R5K,R1-*K,R-*<KV=,R55QPK-E5!\\-E\"K,R51'5NQK,-K7(1\"*K5!&H.KF>2*\\YaaYaa.X[,-',5F1I4KF@,R5,5\"-*$QPDK,R,5!-\"&,5FR1\"5NQK,&K7(,R5KR5&H.KF>2*\\YaaYaaK,RZaa,5F1I4YaaYaa,5'-*$QPDK&<,5!-&<,F-51'5NQK,RK7V,R5K5!&<LKF>2*\\K,R5*&KFE*&<K521-HKR5EI/\\P@,R5,R5K1$0Ta,R5KV=2-*F-',R5YaaK,RYaaYaaKF>,R5K,R5-*KFER522FP,1'KR5&<L\\P@,R5,5\"K<70aa,1\"Yaa,R5F>=,R5YaaK,RKV=,R5F>a,2:KR1,52KFW1*&52F,1'K5F&<L\\P@,RE5E\"K170aaK,RKV=,R55!\\,-EK,R1\"*YaaK,RK,R2*&KF'5&HF-E,R1FJaKR55F6,R1K,R*H.,R5K-*)V=NQLKV=,R5K5!,-\"K,R2*\\`V=K2-KF>,'\"F-',5\"1F-,':FJW1-*K,R*&H,R5-*+,R5K1-)V=L$HKV=,R5K5!,-&K,5R12`6VK,RKF>,2'KF-5&HK5F*&HKF@12-KFa,R5K=`,R5R5!K-+KV=*&<R5'<$H3^V,R1YaaYaaR5F'D%,F-K2HF>7K,RK,R&H.KF@1-*YaaYaaKV=-*&R5\"K<LKaa,E\",R5$H+3^V,R5KV=,R5K5F-/a,1FK?aF->K,RK,RM&HKF@1-*YaaYaaKV=,R15!)K9+Kaa,R5,R5$H.VTO,R5Kaa,R55!\\-&<KF>R51F>aK,RYaaYaaF=`,1-K,RZaaYaaYaa52QK1E,R5-L+KP@1\"*KR5,-*4[T,R55!\\-\"&KF>R52R1FK,5KV=,R55F*1E\"F-@,R5YaaYaa,R5K1MK,R&<LK\\P1*&)V=K,RQ4[,R55!\\-E\"K,R2*\\F>aK,RYaaYaa5F*1-EK,R1*&V=`K,RYaaYaaK5a,R1K,R-*&KR5,-*)[VR*\\YaaYaa,1F2&<K,R5-*,5'KH.KF7,R5K5F&4+@aa,R1FV=K,RK,R*&<K)X,R5R51K,2)V=R1*KIV,R5K,1Zaa,F-R515\"NKR!KF7,R5KR5&<LK5'*H.YaaYaaKaa,R5K)a,R5KR5,-*K,R-*JYaaYaa,F!2\"&KF>,R5K,R51-,5FK1IKF7,R5K,5&H.F@VK2*YaaYaaR51,-EK5',EIK@V2*Q5\"!7J$KF-,R5KF>5\"*K,FR51,5FK1HKF7,R5K,R-&HF@VK2*YaaYaaK,R-*&KR5,I4K@V,R55\"!7J$KF-,R5KF>5*&K,F51',5FKR1KF71-\"K,5&H.F@VK2*YaaYaaKFJ*&<KR5,I4,5!9Sa@aa,R5,F-2$HF>0,R5,5!-E\"F>aR51F[XK,R7V=K,RYaaK,RK,R\"*&KFW,R5K2^,'EK,R&<L@Ha,R5,F-7J$F->,R5K,5-\"&K,R1*&F[VK,RV=`K,RYaaK,RKR5,2'KFW2*\\K2H,-',R5-&<@Ha,R5F-E17JF>V5*&YaaYaaFV=1-EK,RZaa`6VK-*,R5K\"*R51-E\"5F-,R:KJW,-*K,R*&HKR5E@HF>@,R5K,FR51KV=,R5FV=1-*,1FR2'YaaK,R,R5K\"*K,5&LHKR5&<LEJV,R2K5$,R1K5)E@HK,R*&<K,R5*JYaaYaaFV=K,R,F-R12`V=K-*,R5K*&R51-E\"K5Q2:&K@V,-*YaaYaaK$H,R5,F-2&<F>@5-*5')R1\\F3^,R5YaaYaaK,R'*a51'K<L7aa,R5K,R&H.K@V,-*YaaYaaK$V-*&,F-2&<F->K,R5')1\\QF3^,R5KFV,R5K,5Zaa5\"\\K1.YaaYaaK,R&H.", "2034": "K@V,-*KFa,R5$Ha,R5F-E2&<K,F5H+K@H,R5K,5R1-KFQ,R5K5Q-*&F>VK\"<V=`K,R7V=,R5R5',E\"K,R2*\\JWa1-\"K1FR5<,F-5&<K@H,R5K,R1-*KFQ,R55QP-E\",R5K\"*V=`K,RKV=,R5KR5,\"&F-@,R5V=`K,RK,F&<LK,F5&<K@H,R5F)VK,RKFQ,2\"5QP-E\",R5K*&K,R*&L,5'K<L7aaK,RKR5M&+@aa,R1KFE*&<K,R5-*,R52-EKR5,12F)VR*\\KV=,R55QPK-&,R5\"*N5\"NKR17aaK,RKR5&H.K,5-HBKFER51K2F,R5)V=,R5K,R1-*K,R-*<YaaYaa5QPK-E,R512',5'KH.7V=,-*K5!M&4@.a,R1KF>2*\\YaaYaa.X[,-',5F1I4KF@,R5,5'*$HQPDK,R,5!-\"&F->,515NQK,&K7(,R5K,R&H_KF>2*\\YaaYaaK,R-*&,5F1EIYaaYaa,5'-*$QPDK,R5!\\-&<,F-51'5NQK,RK7V,R5K,R&<LKF>2*\\YaaYaaK[X\"<LK,51-IYaaYaa,R5-*$PDGK,R0Ta,R5KV=2-*F>=,R5,R5K1-YaaYaaKF>,R5K,R5-*KFER522F',1EKR5]aa\\P@,R5,R5K<$0aa,R5Yaa2-EF>=,R5YaaK,RKV=,R5F>a,R5KR1,5\"KFE1*&52F,R1KR5&<L\\P@,R1,5EK170aa,R5Kaa,R5KR5,-*YaaK,RYaa,R5F>aK,RKF-5&HF-E,R1FJaKR5,51RE*K,R*H.,R5K-*)V=NQLYaaYaaK5!,-\"K,R2*\\`V=K2-KF>,'\"F-*,5\"1F-,:PFJW1-*K,R*&H,R5-*+@[XK,RK,R-*LKV=,R5K5!,-&K,5R12`V=K,RKR5,2*KF'5&HK5F*&HFJaKR5K5F,R1K,R*&<,R5K2-K,R2-*,R5<$H3^V,R5KV=,R5,5FDaaF-\"ZaaF>7K,RK,R&H.KF@1-*YaaYaaKV=-*&R5\"K<LKaa,R5,R5$H#3^V,R5KV=,R5K5F-M/F-\"K?aF->51\"K,R&H.KF@1-*YaaYaaKV=,R55!)K-9Kaa,R5R51$H#VTO,R5YaaYaaK,5ZaaF-\"KR1F->5*&K,R&<LKF@12-K,R2*\\YaaYaaR52KEW,R5-L+KP@1\"*KR5,-*4[T,R5,51-\"&KF>R52F>aK,RKV=,R55F'1E\"F-@,R5YaaYaa,R5K1&K,5&<LK\\P1*&)V=K,RQ4[,R5,51-E\"K,R2*\\F>aK,RYaaYaa5F*1-EKF-,R5KV=,R552\"K1'K,R&<LK\\P1\"*)V=K,RQ4[*&<YaaYaaF!\\2&<K,R5-*,5'KH#KF',R5K,5&4+@aa,R1FV=K,RK,R*&<K,R2-ER51K,2)V=NQ$KIV,R5KF!Zaa,F-R515\"NKR1KF7,R5K,R&<LK5E-*HF[XK,RKaa,R5K)a,R5KR5,-*K,R-*JYaa,R5F!\\2\"&,F-R51,5\"K<LK,R1*&KR5&+^5@G,*:F@VK2*YaaYaaV=`,-'KR5,I4K@V2*Q,5\"7J$KF-,R5KF>,R5K,1R5\\,5FK1HKF7,R5K,R-&HF@VK2*YaaYaaK,RZaaKR5,I4K@V,R5,R5-7JKF-R2\\KF>5*&K,F51-,5FKR1KF7,R5K,5&H.F@VK2*YaaYaaKaa\"<LK5\",I4K@a,R5,R57J$KF-,R5F>0,R5,5!-E\",F-R51F[XK,R7V=K,RYaaK,RK,R\"*&KFJ,R5K2^,'EK,RH.S@aa,R5F-\"$H/F->,R5K,5-\"&K,R1*&F[VK,RYaaYaaYaaK,2KR5,2-KFW2*\\K2H,-',5!&<L@Ha,R5F-E17JKF-5*&K,5-&<KF>1\"<,R5K1-YaaYaa`6VK2-5'*-E\"51F,':KEJ,-*K,R*&HKR5E@HF>@,R5F)>R51KV=,R5FV=1-*,F-R12YaaK,R,R5K\"*K,R&LHKR5&<LEJV,R2K5$,R1K5)E@HK,R*&<K,R5*JYaaYaaFV=K,R,F-R12`V=K-*,R5K*&R51E\"&F-\",R2Jaa,R5K,R*&HKR5@H#F>@,R5F>@5-*5')1\\PF3^R1\"YaaYaaK,R'*a51\"K<LYaaYaaK,R&H.K@V,-*YaaYaaK$V-*&F-!2&<F->K,R5')1\\QF3^,R5KFV,R5K,5*I/5'\"K1.YaaYaaK,R&H.K@V,-*YaaYaa$Ha,R5F-E2&<F->K,R", "2035": "5)N\\P<FVT,R5KFV,R5K,R*aaF>VK\"<V=`K,RYaaYaaR5',E\"K,R2*\\JWa-\"*KF-,R5,F-5H+K@H1-*K,R1-*KFQ,R55QP-E\"F>aK\"<R5'K,1KV=,R5KR5,-\"F-@,R5V=`K,RKF\"1&<K,F5&<K@H,R5F)VK,RKFQ,R55QP-E\",R5K*&YaaK,RYaaYaaR5*,E\"K,R1*&WV=-*&KFE*&<K,R5-*)aa,R5KR5,1-K,5R2-KV=,R55QPK-&,R512'5\"NK,R7aaK,RK5'&H.K,5-HBKFER51KF-,R5,R52-EK,R1-*K,R-*MYaaYaa5QPK-E,R51\"*,5'KH.7V=,-*KR5&4+@.aR1'KF>R51K,R5*&K,R-*&KR5,12F)[R1*KV=,R5QPDK,R,5!-\"&,F-51'5NQK,&K7(1*&K,R&H_KF>2*\\YaaYaaK,RZaa,5F1I4YaaYaa,R5-*$QPDK,R,5!-&<,5F1\\Q5NQK,RK7V,R5KR5&<LKF>2*\\YaaYaaK[X\"<LK,51-IYaaYaa,R5*$HPDGK2\\,5!-E\"F->,515NQK,RK7V*&<K5Q&H/KF>,R5K,R5-*KFER522FP,1EKR5]aa\\P@,R5,R5K<$0Ta,R5Yaa,R5F-',R5YaaK,RK7V,R5F>a,R5KR1,52KFE1*&52F,R1KR5&<L\\P@,R1,5\"K170aa,1\"Kaa,R5KR5,-*YaaK,RYaaYaaKF>&<LKR1,52KFE2*\\2FP,1'K5F&<LP@V,RE,R5K-*)V=NQLYaaYaaK5!,-\"K,R2*\\`V=K2-KF>,'\"F-*,5\"1F-,:PFJW1-*K,R*&H,R5-*+@[XK,R)V=L$HKV=,R5K5!,-&K,5R12`V=K,RKF>,2'KF-5&HK5F*&HFJaKR5K5F,R1K,R*&<,R5K2-K,R2-*YaaYaa5!\\,-EK,R*&H`V=K-*K,RZaaF*\\,5-K,R&HCKF@1-*Faa,R5KV=-*&R5\"KM<Kaa,R5,5'1$H3^V,R1KV=,R5K,5-/a,1FK?aF>7K,RK,5&H.KF@1-*YaaYaaKV=,R55!)K9+Kaa,1E,R5$HCVTO,R5YaaYaaK,5ZaaF-\"KR1F->5*&K,R&<LKF@12-YaaYaaKV=,R1R5EKH.KV=,R5,R51M7KR5,-*4[T,2*51!-\"&KF>R52F>aK,RKV=,R5R5F1E\"F-@,R5YaaYaa,R5K1-K,5LH.K\\P1*&)V=K,RQ4[,R5,51-E\"K,R2*\\R1FK,5YaaYaa5F*1-EKF-,R5KV=,R5R52KE&K,R&<LK\\P1\"*)V=K,RKQ4*&<,51-E\"KF>R51F>aK,RYaaYaa5F*1&<K,5&4+@aa,R1FV=K,RK,R*&<K)X,R5R51K,-)V=R1*KIV,R5K,1Zaa,F-R515\"NK,RKF7,R5K,R&<LK5'*H.YaaYaaKR5,1EK)a,R5KR5,-*K,R-*JYaaYaa,F!2\"&,F-R51,5'K<LK,R1*&K,R&+^5@G,1*YaaYaaK,R-*&K,R-*&KR5,-EK,5R12YaaYaaKF-,R5KF>,R5K,F51',5FK1HKF7,R5K,R-&HF@VK2*YaaYaaK,RZaaKR5,I4K@V,R5,5\"7J$KF-,R5KF>5*&KF-,51,5FKR1KF7,R5K,R&H.F@VK2*YaaYaaKaa\"M<KR5,I4K@a,R5,R57J$KF-,R5KF>,R5K,F51'5F\"KR1KF7*&<K5Q2:&YaaK,RK,R\"*&KFJ,R5K2^,EDK,R-H.@aa,R5F-'$H/F>V,R5K,5-\"&K,R1*&F[VK,RYaaYaaYaaK,RKR5,E\"KFW2*\\K2H,-',R5&<L@Ha,R5,F-17JKF-5*&K,5-&<KF>1\"<F[VK,RV=`K,R`6VK2-KR5,2-KFV,R2K2H,1'K,R&<L@V=-*&F>@,R5F)>R51KV=,R5FV=1-*,F-R12YaaK,R,R5K\"*K,R-&LKR5&<LEJV,R2K5$,R1KR5E@HK,R*&<K,R5*JYaaYaaFV=K,R,F-R12`V=K-*,R5K*&5*\\E\"&F-\",R2EJa,R5K,R*&HKR5@H.F>@,R5F)>R51YaaYaaFV=1-*K,R*&<YaaK,R51'K<LYaaYaaK,R&H.K@V,-*YaaYaaK$V-*&F-E2&<F>@K,R5)&1\\QF3^,R5KFV,R5K,5*I/5'\"K1.K7a,R5K5'&H.K@V,-*YaaYaa$Ha,R5,F-2&<F->K,RR5'\\P<FVT,R5YaaYaaK,R*aa5'\"K1]"};
+  var EARTH_BRANCH = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+  var OFFICER_MONTH = ['丑','寅','卯','辰','巳','午','未','申','酉','戌','亥','子'];
+  var OFFICER_NAME = ['建','除','满','平','定','执','破','危','成','收','开','闭'];
+
+  function jdn(y, m, d) {
+    var a = Math.floor((14 - m) / 12);
+    var y2 = y + 4800 - a, m2 = m + 12 * a - 3;
+    return d + Math.floor((153 * m2 + 2) / 5) + 365 * y2 +
+      Math.floor(y2 / 4) - Math.floor(y2 / 100) + Math.floor(y2 / 400) - 32045;
+  }
+  function dayGZIndex(d) {
+    return (jdn(d.getFullYear(), d.getMonth() + 1, d.getDate()) + 49) % 60;
+  }
+  function officerMonthIdx(d) {
+    var y = d.getFullYear(), mon = d.getMonth() + 1, day = d.getDate();
+    var tbl = TERM_DAYS[y];
+    if (!tbl) return 0;
+    var n = -1;
+    for (var i = 23; i >= 0; i--) {
+      var tm = TERM_MONTH[i], td = parseInt(tbl.charAt(i), 36);
+      if (mon > tm || (mon === tm && day >= td)) { n = i; break; }
+    }
+    return n < 0 ? 11 : Math.floor(n / 2);
+  }
+  function dayOfYear(d) {
+    return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
+      Date.UTC(d.getFullYear(), 0, 1)) / 86400000);
+  }
+  function almanacText(d) {
+    var yi = [], ji = [];
+    var tbl = YIJI_DATA[d.getFullYear()];
+    if (tbl) {
+      var off = dayOfYear(d) * 6, i, idx;
+      for (i = 0; i < 3; i++) {
+        idx = tbl.charCodeAt(off + i) - 33;
+        if (idx < YIJI_VOCAB.length) yi.push(YIJI_VOCAB[idx]);
+      }
+      for (i = 0; i < 3; i++) {
+        idx = tbl.charCodeAt(off + 3 + i) - 33;
+        if (idx < YIJI_VOCAB.length) ji.push(YIJI_VOCAB[idx]);
+      }
+    }
+    var text = '';
+    if (yi.length) text += '宜 ' + yi.join('·');
+    if (ji.length) text += (text ? ' · ' : '') + '忌 ' + ji.join('·');
+    var db = dayGZIndex(d) % 12;
+    var mb = EARTH_BRANCH.indexOf(OFFICER_MONTH[officerMonthIdx(d)]);
+    text += (text ? ' · ' : '') + OFFICER_NAME[(db - mb + 12) % 12] + '日';
+    text += ' · ' + ANIMAL.charAt(db) + '日冲' + ANIMAL.charAt((db + 6) % 12);
+    return text;
+  }
+
+  var lastWeather = 0;
+  function loadWeather() {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + st.lat +
+      '&longitude=' + st.lon +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code' +
+      '&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FShanghai&forecast_days=1';
+    getJSON(url, function (d) {
+      if (!d || !d.current) return;
+      var c = d.current;
+      var hi = d.daily && d.daily.temperature_2m_max ? d.daily.temperature_2m_max[0] : null;
+      var lo = d.daily && d.daily.temperature_2m_min ? d.daily.temperature_2m_min[0] : null;
+      var desc = WCODE[c.weather_code] || '';
+      var text = st.city + '  ' + Math.round(c.temperature_2m) + '°  ' + desc;
+      if (typeof c.apparent_temperature === 'number') text += '  体感 ' + Math.round(c.apparent_temperature) + '°';
+      if (hi !== null && lo !== null) text += '  今日 ' + Math.round(hi) + '° / ' + Math.round(lo) + '°';
+      elW.textContent = text;
+      lastWeather = Date.now();
+    });
+  }
+
+  function refresh() {
+    var d = new Date();
+    var h = d.getHours() + d.getMinutes() / 60;
+    var night;
+    if (st.theme === 'night') night = true;
+    else if (st.theme === 'day') night = false;
+    else night = (h >= 20 || h < 7);
+
+    var deep = night && st.dim === 0 && (h >= 23 || h < 6.5);
+    var dim = st.dim === 0 ? (deep ? 0.42 : 0) : DIM_STEP[st.dim];
+
+    body.className = (night ? 'night ' : 'day ') + (st.sec ? 'sec ' : '') + 'ready';
+    elDim.style.opacity = dim;
+  }
+
+  function updateDate(d) {
+    elDate.textContent = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
+    elL.textContent = lunarText(d);
+    elA.textContent = almanacText(d);
+  }
+
+  function syncLabels() {
+    btnTheme.textContent = '主题 · ' + THEME_NAME[st.theme];
+    btnSec.textContent   = '秒 · ' + (st.sec ? '开' : '关');
+    btnDim.textContent   = '亮度 · ' + DIM_NAME[st.dim];
+    btnCity.textContent  = '城市 · ' + st.city;
+  }
+
+  var lastSec = -1, lastMin = -1, lastDay = -1;
+
+  function tick() {
+    var d = new Date();
+    var s = d.getSeconds();
+    if (s !== lastSec) {
+      lastSec = s;
+      var hh = d.getHours();
+      elH.textContent = pad(USE_24H ? hh : (((hh + 11) % 12) + 1));
+      elM.textContent = pad(d.getMinutes());
+      elS.textContent = pad(s);
+
+      var min = d.getHours() * 60 + d.getMinutes();
+      if (min !== lastMin) {
+        lastMin = min;
+        elBar.style.width = ((min / 1440) * 100).toFixed(2) + '%';
+        refresh();
+        if (Date.now() - lastWeather > 10 * 60 * 1000) loadWeather();
+      }
+
+      var day = d.getDate();
+      if (day !== lastDay) {
+        lastDay = day;
+        updateDate(d);
+      }
+    }
+    window.setTimeout(tick, 1000 - (Date.now() % 1000) + 10);
+  }
+
+  var hideTimer = null;
+  function showUI(sticky) {
+    elUI.className = 'on';
+    if (hideTimer) window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(function () { elUI.className = ''; }, sticky ? 6500 : 5000);
+  }
+
+  function cycle(arr, cur) { return (cur + 1) % arr.length; }
+
+  btnTheme.addEventListener('click', function (e) {
+    e.stopPropagation();
+    st.theme = THEME_ORDER[cycle(THEME_ORDER, THEME_ORDER.indexOf(st.theme))];
+    lsSet('clk.theme', st.theme);
+    syncLabels(); refresh(); showUI(true);
+  }, false);
+
+  btnSec.addEventListener('click', function (e) {
+    e.stopPropagation();
+    st.sec = !st.sec;
+    lsSet('clk.sec', st.sec ? '1' : '0');
+    syncLabels(); refresh(); showUI(true);
+  }, false);
+
+  btnDim.addEventListener('click', function (e) {
+    e.stopPropagation();
+    st.dim = (st.dim + 1) % 3;
+    lsSet('clk.dim', '' + st.dim);
+    syncLabels(); refresh(); showUI(true);
+  }, false);
+
+  function changeCity() {
+    var name = (cityInput.value || '').replace(/^\s+|\s+$/g, '');
+    if (!name) return;
+    cityHint.textContent = '查询中…';
+    var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' +
+      encodeURIComponent(name) + '&count=1&language=zh&format=json';
+    getJSON(url, function (d) {
+      var r = d && d.results && d.results[0];
+      if (!r) { cityHint.textContent = '没找到这个城市，换个名字试试'; return; }
+      st.city = r.name;
+      st.lat = r.latitude;
+      st.lon = r.longitude;
+      lsSet('clk.city', st.city);
+      lsSet('clk.lat', '' + st.lat);
+      lsSet('clk.lon', '' + st.lon);
+      cityBox.className = '';
+      elW.textContent = '天气更新中…';
+      syncLabels();
+      loadWeather();
+      showUI(true);
+    }, function () { cityHint.textContent = '网络不通，稍后再试'; });
+  }
+
+  btnCity.addEventListener('click', function (e) {
+    e.stopPropagation();
+    cityHint.textContent = '输入城市名，比如：杭州';
+    cityInput.value = '';
+    cityBox.className = 'on';
+    try { cityInput.focus(); } catch (err) {}
+    showUI(true);
+  }, false);
+
+  cityCancel.addEventListener('click', function (e) {
+    e.stopPropagation(); cityBox.className = ''; showUI(true);
+  }, false);
+
+  cityOk.addEventListener('click', function (e) {
+    e.stopPropagation(); changeCity();
+  }, false);
+
+  cityInput.addEventListener('keydown', function (e) {
+    if (e.keyCode === 13) { e.preventDefault(); changeCity(); }
+  }, false);
+
+  cityBox.addEventListener('click', function (e) {
+    if (e.target === cityBox) { cityBox.className = ''; showUI(false); }
+  }, false);
+
+  document.addEventListener('click', function () { showUI(false); }, false);
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, false);
+
+  syncLabels();
+  updateDate(new Date());
+  refresh();
+  loadWeather();
+  tick();
+  window.setTimeout(function () { showUI(false); }, 1200);
+})();
+</script>
+</body>
+</html>
