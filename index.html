@@ -119,6 +119,11 @@ body.sec .secwrap{display:inline}
   border-radius:999px;border:1px solid var(--line);
   background:transparent;color:var(--muted);
 }
+
+#countdown{
+  font-size:2.2vmin;line-height:1.3;letter-spacing:.06em;
+  color:var(--muted);font-weight:400;margin-bottom:2.6vmin;white-space:nowrap;
+}
 </style>
 </head>
 <body class="night">
@@ -128,6 +133,7 @@ body.sec .secwrap{display:inline}
   <div id="lunar"></div>
   <div id="almanac"></div>
   <div id="weather"></div>
+  <div id="countdown"></div>
   <div id="clock">
     <span id="th">00</span><span class="colon">:</span><span id="tm">00</span><span class="secwrap"><span class="colon">:</span><span id="ts">00</span></span>
   </div>
@@ -139,7 +145,7 @@ body.sec .secwrap{display:inline}
   <button id="bTheme" type="button">主题 · 自动</button>
   <button id="bSec" type="button">秒 · 关</button>
   <button id="bDim" type="button">亮度 · 全亮</button>
-  <button id="bCity" type="button">城市 · 北京</button>
+  <button id="bCity" type="button">城市 · 广州黄埔区</button>
 </div>
 
 <div id="cityBox">
@@ -156,12 +162,13 @@ body.sec .secwrap{display:inline}
 <script>
 (function () {
   var USE_24H = true;
-  var BUILD = '20261212-2';
+  var BUILD = '20261212-3';
 
   var body     = document.body;
   var elDate   = document.getElementById('date');
   var elL      = document.getElementById('lunar');
   var elA      = document.getElementById('almanac');
+  var elC      = document.getElementById('countdown');
   var elW      = document.getElementById('weather');
   var elH      = document.getElementById('th');
   var elM      = document.getElementById('tm');
@@ -194,7 +201,7 @@ body.sec .secwrap{display:inline}
 
   var st = {
     theme: 'auto', sec: false, dim: 0,
-    city: '北京', lat: 39.9042, lon: 116.4074
+    city: '广州黄埔区', lat: 22.7152, lon: 113.83889
   };
 
   function lsGet(k, d) {
@@ -209,11 +216,11 @@ body.sec .secwrap{display:inline}
   st.sec = lsGet('clk.sec', '0') === '1';
   st.dim = parseInt(lsGet('clk.dim', '0'), 10);
   if (!(st.dim >= 0 && st.dim <= 2)) st.dim = 0;
-  st.city = lsGet('clk.city', '北京');
-  st.lat = parseFloat(lsGet('clk.lat', '39.9042'));
-  st.lon = parseFloat(lsGet('clk.lon', '116.4074'));
+  st.city = lsGet('clk2.city', '广州黄埔区');
+  st.lat = parseFloat(lsGet('clk2.lat', '22.7152'));
+  st.lon = parseFloat(lsGet('clk2.lon', '113.83889'));
   if (!st.city || !isFinite(st.lat) || !isFinite(st.lon)) {
-    st.city = '北京'; st.lat = 39.9042; st.lon = 116.4074;
+    st.city = '广州黄埔区'; st.lat = 22.7152; st.lon = 113.83889;
   }
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -337,6 +344,36 @@ body.sec .secwrap{display:inline}
     return text;
   }
 
+  function festivalOn(d) {
+    var m = d.getMonth() + 1, day = d.getDate();
+    if (m === 1 && day === 1) return '元旦';
+    if (m === 5 && day === 1) return '劳动节';
+    if (m === 10 && day === 1) return '国庆节';
+    var l = toLunar(d);
+    if (!l.leap && l.m === 1 && l.d === 1) return '春节';
+    if (!l.leap && l.m === 5 && l.d === 5) return '端午节';
+    if (!l.leap && l.m === 8 && l.d === 15) return '中秋节';
+    if (termOf(d) === '清明') return '清明节';
+    return '';
+  }
+
+  function countdownText(d) {
+    var base = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    var found = [], i, x, name, k;
+    for (i = 0; i < 400 && found.length < 3; i++) {
+      x = new Date(base + i * 86400000);
+      name = festivalOn(x);
+      if (!name) continue;
+      for (k = 0; k < found.length; k++) if (found[k].name === name) break;
+      if (k === found.length) found.push({ name: name, days: i });
+    }
+    var out = [];
+    for (i = 0; i < found.length; i++) {
+      out.push(found[i].name + (found[i].days === 0 ? '今天' : found[i].days + '天'));
+    }
+    return out.join(' · ');
+  }
+
   var lastWeather = 0;
   function loadWeather() {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + st.lat +
@@ -376,6 +413,7 @@ body.sec .secwrap{display:inline}
     elDate.textContent = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
     elL.textContent = lunarText(d);
     elA.textContent = almanacText(d);
+    elC.textContent = '倒数 · ' + countdownText(d);
   }
 
   function syncLabels() {
@@ -455,9 +493,9 @@ body.sec .secwrap{display:inline}
       st.city = r.name;
       st.lat = r.latitude;
       st.lon = r.longitude;
-      lsSet('clk.city', st.city);
-      lsSet('clk.lat', '' + st.lat);
-      lsSet('clk.lon', '' + st.lon);
+      lsSet('clk2.city', st.city);
+      lsSet('clk2.lat', '' + st.lat);
+      lsSet('clk2.lon', '' + st.lon);
       cityBox.className = '';
       elW.textContent = '天气更新中…';
       syncLabels();
