@@ -18,7 +18,7 @@ body{
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Helvetica,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;
   -webkit-user-select:none;user-select:none;
-  touch-action:manipulation;
+  cursor:pointer;touch-action:manipulation;
   transition:background-color 1.2s ease,color 1.2s ease;
 }
 
@@ -79,9 +79,6 @@ body.sec #clock{font-size:28.5vmin}
 body.sec .secwrap{display:inline}
 #ts{font-variant-numeric:tabular-nums}
 
-#progress{position:fixed;left:0;right:0;bottom:0;height:2px;background:var(--line);z-index:5}
-#progress i{display:block;height:100%;width:0;background:var(--fg);opacity:.45;transition:width 1s linear}
-
 #dim{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0;pointer-events:none;z-index:20;transition:opacity .9s ease}
 
 #ui{
@@ -136,7 +133,6 @@ body.sec .secwrap{display:inline}
   </div>
 </div>
 
-<div id="progress"><i id="bar"></i></div>
 <div id="dim"></div>
 
 <div id="ui">
@@ -160,7 +156,7 @@ body.sec .secwrap{display:inline}
 <script>
 (function () {
   var USE_24H = true;
-  var BUILD = '20261212-1';
+  var BUILD = '20261212-2';
 
   var body     = document.body;
   var elDate   = document.getElementById('date');
@@ -170,7 +166,6 @@ body.sec .secwrap{display:inline}
   var elH      = document.getElementById('th');
   var elM      = document.getElementById('tm');
   var elS      = document.getElementById('ts');
-  var elBar    = document.getElementById('bar');
   var elDim    = document.getElementById('dim');
   var elUI     = document.getElementById('ui');
   var btnTheme = document.getElementById('bTheme');
@@ -405,7 +400,6 @@ body.sec .secwrap{display:inline}
       var min = d.getHours() * 60 + d.getMinutes();
       if (min !== lastMin) {
         lastMin = min;
-        elBar.style.width = ((min / 1440) * 100).toFixed(2) + '%';
         refresh();
         if (Date.now() - lastWeather > 10 * 60 * 1000) loadWeather();
       }
@@ -497,7 +491,13 @@ body.sec .secwrap{display:inline}
     if (e.target === cityBox) { cityBox.className = ''; showUI(false); }
   }, false);
 
-  document.addEventListener('click', function () { showUI(false); }, false);
+  function revealFromScreen(e) {
+    var tag = e && e.target ? e.target.tagName : '';
+    if (tag === 'BUTTON' || tag === 'INPUT') return;
+    showUI(false);
+  }
+  document.addEventListener('click', revealFromScreen, false);
+  document.addEventListener('touchend', revealFromScreen, false);
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, false);
 
   function checkUpdate() {
