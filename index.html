@@ -160,6 +160,7 @@ body.sec .secwrap{display:inline}
 <script>
 (function () {
   var USE_24H = true;
+  var BUILD = '20261212-1';
 
   var body     = document.body;
   var elDate   = document.getElementById('date');
@@ -499,12 +500,26 @@ body.sec .secwrap{display:inline}
   document.addEventListener('click', function () { showUI(false); }, false);
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, false);
 
+  function checkUpdate() {
+    fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.text();
+    }).then(function (txt) {
+      var v = (txt || '').replace(/^\s+|\s+$/g, '');
+      if (v && v !== BUILD) {
+        window.location.href = window.location.pathname + '?v=' + encodeURIComponent(v);
+      }
+    }).catch(function () {});
+  }
+
   syncLabels();
   updateDate(new Date());
   refresh();
   loadWeather();
   tick();
   window.setTimeout(function () { showUI(false); }, 1200);
+  window.setTimeout(checkUpdate, 60000);
+  window.setInterval(checkUpdate, 30 * 60 * 1000);
 })();
 </script>
 </body>
